@@ -119,6 +119,7 @@ const FIXED_DT = 1 / TARGET_FPS;
 const state = {
   mode: STATES.BOOT,
   level: 1,
+  unlockedLevel: 1,
   levelName: LEVELS[0].name,
   perfectWindow: LEVELS[0].perfectWindow,
   goodWindow: LEVELS[0].goodWindow,
@@ -149,7 +150,16 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function unlockNextLevel() {
+  if (state.level < LEVELS.length && state.unlockedLevel < state.level + 1) {
+    state.unlockedLevel = state.level + 1;
+  }
+}
+
 function loadLevel(levelNumber) {
+  if (levelNumber > state.unlockedLevel) {
+    return false;
+  }
   const index = clamp(levelNumber - 1, 0, LEVELS.length - 1);
   const cfg = LEVELS[index];
 
@@ -176,6 +186,7 @@ function loadLevel(levelNumber) {
   state.misses = 0;
   state.feedback = '';
   state.feedbackTimer = 0;
+  return true;
 }
 
 function resetLevelData() {
@@ -262,6 +273,7 @@ function matchBeatRing() {
   state.feedbackTimer = 0.8;
 
   if (state.score >= state.targetScore) {
+    unlockNextLevel();
     setState(STATES.WIN);
   } else if (state.misses >= state.maxMisses) {
     setState(STATES.LOSE);
@@ -423,7 +435,7 @@ function drawHUD() {
   ctx.fillStyle = '#d0d7de';
   ctx.font = '14px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`${state.levelName}  |  State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
+  ctx.fillText(`${state.levelName}  |  Unlocked: ${state.unlockedLevel}/${LEVELS.length}  |  State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
   ctx.fillText(`Master Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
   ctx.fillText(`North Belt: ${getEffectiveBeltSpeed(belts.north).toFixed(1)} px/s (base ${belts.north.speed}, A/Left)`, 20, 74);
   ctx.fillText(`South Belt: ${getEffectiveBeltSpeed(belts.south).toFixed(1)} px/s (base ${belts.south.speed}, D/Right)`, 20, 96);
