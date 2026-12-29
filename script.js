@@ -133,6 +133,43 @@ if (typeof Image === 'function') {
   }
 }
 
+const HIGH_SCORE_KEY = 'compass_rheostat_high_scores';
+
+function loadHighScores() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(HIGH_SCORE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length === LEVELS.length) {
+          return parsed.map((n) => (Number.isFinite(n) && n >= 0 ? n : 0));
+        }
+      }
+    }
+  } catch (_) {}
+  return LEVELS.map(() => 0);
+}
+
+function saveHighScores() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(HIGH_SCORE_KEY, JSON.stringify(state.highScores));
+    }
+  } catch (_) {}
+}
+
+function getLevelHighScore(levelNumber = state.level) {
+  return state.highScores[clamp(levelNumber - 1, 0, LEVELS.length - 1)] || 0;
+}
+
+function updateHighScore() {
+  const idx = clamp(state.level - 1, 0, LEVELS.length - 1);
+  if (state.score > state.highScores[idx]) {
+    state.highScores[idx] = state.score;
+    saveHighScores();
+  }
+}
+
 const state = {
   mode: STATES.BOOT,
   level: 1,
@@ -148,6 +185,7 @@ const state = {
   targetRadius: 110,
   maxRingRadius: 170,
   score: 0,
+  highScores: loadHighScores(),
   targetScore: LEVELS[0].targetScore,
   misses: 0,
   maxMisses: 3,
@@ -336,6 +374,7 @@ function matchBeatRing() {
     spawnHitEffect('#ff6b6b', 8);
   }
   state.feedbackTimer = 0.8;
+  updateHighScore();
 
   if (state.score >= state.targetScore) {
     unlockNextLevel();
@@ -736,7 +775,18 @@ function drawHUD() {
   ctx.fillText(`Master Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
   ctx.fillText(`North Belt: ${getEffectiveBeltSpeed(belts.north).toFixed(1)} px/s (base ${belts.north.speed}, A/Left)`, 20, 74);
   ctx.fillText(`South Belt: ${getEffectiveBeltSpeed(belts.south).toFixed(1)} px/s (base ${belts.south.speed}, D/Right)`, 20, 96);
-  ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
+  ctx.fillText(`Score: ${state.score}/${state.targetScore}  Best: ${getLevelHighScore()}  Misses: ${state.misses}/${state.maxMisses}`, 20, 118);
+
+  // Per-level high scores summary (top-right)
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#ffd700';
+  ctx.fillText('HIGH SCORES', viewWidth - 20, 30);
+  ctx.fillStyle = '#d0d7de';
+  for (let i = 0; i < LEVELS.length; i++) {
+    const marker = state.level === i + 1 ? '▸ ' : '';
+    ctx.fillText(`${marker}L${i + 1}: ${state.highScores[i]}`, viewWidth - 20, 52 + i * 20);
+  }
+  ctx.textAlign = 'left';
 
   if (state.mode === STATES.PLAY) {
     ctx.fillStyle = '#ffd700';
@@ -771,11 +821,11 @@ function render() {
     drawOverlay('COMPASS RHEOSTAT', `${state.levelName} — Press SPACE or R to Start`, '#ffd700', cx, cy);
   } else if (state.mode === STATES.WIN) {
     const winSubtitle = state.level < LEVELS.length
-      ? `Press SPACE for Level ${state.level + 1}  |  R to Restart`
-      : 'All 5 Levels Complete! Press SPACE for Level 1';
+      ? `Final: ${state.score}  |  Best: ${getLevelHighScore()}  —  SPACE: Level ${state.level + 1}  |  R: Restart`
+      : `Final: ${state.score}  |  Best: ${getLevelHighScore()}  —  All 5 Complete! SPACE: Level 1`;
     drawOverlay(`LEVEL ${state.level} COMPLETE`, winSubtitle, '#3fb950', cx, cy);
   } else if (state.mode === STATES.LOSE) {
-    drawOverlay('YOU LOSE', 'Press R to Restart', '#ff6b6b', cx, cy);
+    drawOverlay('YOU LOSE', `Final: ${state.score}  |  Best: ${getLevelHighScore()}  —  Press R to Restart`, '#ff6b6b', cx, cy);
   }
 }
 
