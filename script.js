@@ -268,19 +268,27 @@ function drawOverlay(title, subtitle, color, cx, cy) {
 }
 
 function drawBeatRing(cx, cy) {
+  const ringRadius = getBeatRingRadius();
+  const diff = Math.abs(ringRadius - state.targetRadius);
+  const inPerfect = diff <= 14;
+  const inGood = diff <= 30;
+
   // Target golden beat ring
   ctx.beginPath();
   ctx.arc(cx, cy, state.targetRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = inPerfect
+    ? '#ffd700'
+    : inGood
+      ? 'rgba(255, 215, 0, 0.8)'
+      : 'rgba(255, 215, 0, 0.4)';
+  ctx.lineWidth = inPerfect ? 7 : 4;
   ctx.stroke();
 
   // Pulsing beat ring
-  const ringRadius = getBeatRingRadius();
   ctx.beginPath();
   ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = '#ffd700';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = inPerfect ? '#fff3a0' : '#ffd700';
+  ctx.lineWidth = inPerfect ? 3 : 2;
   ctx.stroke();
 }
 
