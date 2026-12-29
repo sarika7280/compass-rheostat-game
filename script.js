@@ -25,6 +25,7 @@ const LEVELS = [
     level: 1,
     name: 'Level 1: Timing Tutorial',
     mechanic: 'expand',
+    timeLimit: 30,
     northSpeed: 80,
     southSpeed: -60,
     meterSpeed: 1.0,
@@ -38,6 +39,7 @@ const LEVELS = [
     level: 2,
     name: 'Level 2: Reverse Pulse',
     mechanic: 'shrink',
+    timeLimit: 35,
     northSpeed: 90,
     southSpeed: 90,
     meterSpeed: 1.0,
@@ -51,6 +53,7 @@ const LEVELS = [
     level: 3,
     name: 'Level 3: Pendulum Swing',
     mechanic: 'pendulum',
+    timeLimit: 40,
     northSpeed: 110,
     southSpeed: -110,
     meterSpeed: 1.1,
@@ -64,6 +67,7 @@ const LEVELS = [
     level: 4,
     name: 'Level 4: Shifting Target',
     mechanic: 'movingTarget',
+    timeLimit: 45,
     northSpeed: 50,
     southSpeed: -140,
     meterSpeed: 1.0,
@@ -77,6 +81,7 @@ const LEVELS = [
     level: 5,
     name: 'Level 5: Twin Echo',
     mechanic: 'doubleRing',
+    timeLimit: 50,
     northSpeed: 125,
     southSpeed: -125,
     meterSpeed: 1.15,
@@ -194,6 +199,8 @@ const state = {
   score: 0,
   highScores: loadHighScores(),
   targetScore: LEVELS[0].targetScore,
+  timeLimit: LEVELS[0].timeLimit,
+  timeLeft: LEVELS[0].timeLimit,
   misses: 0,
   maxMisses: 3,
   feedback: '',
@@ -261,6 +268,8 @@ function loadLevel(levelNumber) {
   state.perfectWindow = cfg.perfectWindow;
   state.goodWindow = cfg.goodWindow;
   state.targetScore = cfg.targetScore;
+  state.timeLimit = cfg.timeLimit;
+  state.timeLeft = cfg.timeLimit;
   state.levelHint = cfg.hint;
   state.meterSpeed = cfg.meterSpeed;
 
@@ -539,6 +548,14 @@ function update(dt) {
     return;
   }
 
+  state.timeLeft = Math.max(0, state.timeLeft - dt);
+  if (state.timeLeft === 0) {
+    state.feedback = "TIME'S UP!";
+    updateHighScore();
+    setState(STATES.LOSE);
+    return;
+  }
+
   updateBelts(dt);
   state.beatPhase = (state.beatPhase + dt * state.meterSpeed * 0.5) % 1;
 
@@ -813,6 +830,21 @@ function drawHUD() {
   ctx.fillText(`North Belt: ${getEffectiveBeltSpeed(belts.north).toFixed(1)} px/s (base ${belts.north.speed}, A/Left)`, 20, 74);
   ctx.fillText(`South Belt: ${getEffectiveBeltSpeed(belts.south).toFixed(1)} px/s (base ${belts.south.speed}, D/Right)`, 20, 96);
   ctx.fillText(`Score: ${state.score}/${state.targetScore}  Best: ${getLevelHighScore()}  Misses: ${state.misses}/${state.maxMisses}`, 20, 118);
+
+  // Level countdown timer (top-center)
+  const timeRatio = state.timeLimit > 0 ? clamp(state.timeLeft / state.timeLimit, 0, 1) : 0;
+  const timerColor = state.timeLeft <= 5 ? '#ff6b6b' : state.timeLeft <= 10 ? '#facc15' : '#3fb950';
+  const barW = 180;
+  const barX = viewWidth / 2 - barW / 2;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = timerColor;
+  ctx.font = 'bold 18px monospace';
+  ctx.fillText(`Time: ${state.timeLeft.toFixed(1)}s`, viewWidth / 2, 30);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillRect(barX, 38, barW, 8);
+  ctx.fillStyle = timerColor;
+  ctx.fillRect(barX, 38, barW * timeRatio, 8);
+  ctx.font = '14px monospace';
 
   // Per-level high scores summary (top-right)
   ctx.textAlign = 'right';
