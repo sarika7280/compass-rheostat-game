@@ -682,5 +682,44 @@ window.addEventListener('resize', resizeCanvas);
 window.addEventListener('keydown', handleKeyDown);
 window.addEventListener('keyup', handleKeyUp);
 
+function triggerButtonAction(action) {
+  if (action === 'restart') {
+    restartLevel();
+    return;
+  }
+  if (action === 'match') {
+    if (state.mode === STATES.BOOT) {
+      restartLevel();
+    } else if (state.mode === STATES.WIN) {
+      nextLevel();
+    } else if (state.mode === STATES.PLAY) {
+      matchBeatRing();
+    }
+    return;
+  }
+  if (state.mode !== STATES.PLAY) {
+    return;
+  }
+  if (action === 'north') {
+    adjustNorthBelt(-BELT_STEP);
+  } else if (action === 'south') {
+    adjustSouthBelt(BELT_STEP);
+  } else if (action === 'speedUp') {
+    adjustMeterSpeed(SPEED_STEP);
+  } else if (action === 'speedDown') {
+    adjustMeterSpeed(-SPEED_STEP);
+  }
+}
+
+const controlsEl = document.getElementById('controls');
+if (controlsEl && typeof controlsEl.addEventListener === 'function') {
+  controlsEl.addEventListener('click', (event) => {
+    const btn = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+    if (btn) {
+      triggerButtonAction(btn.dataset.action);
+    }
+  });
+}
+
 resizeCanvas();
 requestAnimationFrame(loop);
