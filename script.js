@@ -116,6 +116,14 @@ const belts = {
 const TARGET_FPS = 60;
 const FIXED_DT = 1 / TARGET_FPS;
 
+const LEVEL_THEMES = [
+  { bgInner: '#0d1526', bgOuter: '#000000', north: '#58a6ff', south: '#ff7b72', accent: '#ffd700', dial: 'rgba(88, 166, 255, 0.22)' },
+  { bgInner: '#081d26', bgOuter: '#000000', north: '#39d0d8', south: '#f0883e', accent: '#ffcf40', dial: 'rgba(57, 208, 216, 0.24)' },
+  { bgInner: '#1a102b', bgOuter: '#000000', north: '#a371f7', south: '#f778ba', accent: '#ffd700', dial: 'rgba(163, 113, 247, 0.24)' },
+  { bgInner: '#240f1d', bgOuter: '#000000', north: '#ff7b72', south: '#d29922', accent: '#ffae42', dial: 'rgba(255, 123, 114, 0.25)' },
+  { bgInner: '#0a2118', bgOuter: '#000000', north: '#3fb950', south: '#58a6ff', accent: '#ffe066', dial: 'rgba(63, 185, 80, 0.28)' },
+];
+
 const state = {
   mode: STATES.BOOT,
   level: 1,
@@ -136,6 +144,11 @@ const state = {
   maxMisses: 3,
   feedback: '',
   feedbackTimer: 0,
+  dialAngle: 0,
+  pulseFlash: 0,
+  pulseColor: '#ffd700',
+  ripples: [],
+  particles: [],
   fps: TARGET_FPS,
   frameCount: 0,
   keys: {
@@ -145,6 +158,30 @@ const state = {
     down: false,
   },
 };
+
+function getTheme() {
+  return LEVEL_THEMES[clamp(state.level - 1, 0, LEVEL_THEMES.length - 1)];
+}
+
+function spawnHitEffect(color, count) {
+  state.pulseFlash = 1.0;
+  state.pulseColor = color;
+  state.ripples.push({ radius: state.targetRadius, alpha: 0.9, color });
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+    const speed = 70 + Math.random() * 140;
+    state.particles.push({
+      x: Math.cos(angle) * state.targetRadius,
+      y: Math.sin(angle) * state.targetRadius,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.5 + Math.random() * 0.35,
+      maxLife: 0.85,
+      size: 2.5 + Math.random() * 3,
+      color,
+    });
+  }
+}
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -171,12 +208,15 @@ function loadLevel(levelNumber) {
   state.levelHint = cfg.hint;
   state.meterSpeed = cfg.meterSpeed;
 
+  const theme = getTheme();
   belts.north.speed = cfg.northSpeed;
   belts.north.defaultSpeed = cfg.northSpeed;
+  belts.north.color = theme.north;
   belts.north.items = createBeltItems(cfg.itemCount);
 
   belts.south.speed = cfg.southSpeed;
   belts.south.defaultSpeed = cfg.southSpeed;
+  belts.south.color = theme.south;
   belts.south.items = createBeltItems(cfg.itemCount);
 
   state.northBelt = belts.north.speed;
@@ -186,6 +226,9 @@ function loadLevel(levelNumber) {
   state.misses = 0;
   state.feedback = '';
   state.feedbackTimer = 0;
+  state.ripples = [];
+  state.particles = [];
+  state.pulseFlash = 0;
   return true;
 }
 
@@ -273,12 +316,15 @@ function matchBeatRing() {
   if (diff <= state.perfectWindow) {
     state.score += 100;
     state.feedback = 'PERFECT!';
+    spawnHitEffect('#ffd700', 22);
   } else if (diff <= state.goodWindow) {
     state.score += 50;
     state.feedback = 'GOOD';
+    spawnHitEffect('#3fb950', 12);
   } else {
     state.misses += 1;
     state.feedback = 'MISS';
+    spawnHitEffect('#ff6b6b', 8);
   }
   state.feedbackTimer = 0.8;
 
@@ -365,7 +411,35 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+function updateEffects(dt) {
+  state.dialAngle += dt * state.meterSpeed * (0.25 + state.level * 0.08);
+  if (state.pulseFlash > 0) {
+    state.pulseFlash = Math.max(0, state.pulseFlash - dt * 3.0);
+  }
+  for (let i = state.ripples.length - 1; i >= 0; i--) {
+    const r = state.ripples[i];
+    r.radius += dt * 160;
+    r.alpha -= dt * 1.8;
+    if (r.alpha <= 0) {
+      state.ripples.splice(i, 1);
+    }
+  }
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.96;
+    p.vy *= 0.96;
+    p.life -= dt;
+    if (p.life <= 0) {
+      state.particles.splice(i, 1);
+    }
+  }
+}
+
 function update(dt) {
+  updateEffects(dt);
+
   if (state.mode !== STATES.PLAY) {
     return;
   }
@@ -395,41 +469,129 @@ function drawOverlay(title, subtitle, color, cx, cy) {
   ctx.fillText(subtitle, cx, cy + 24);
 }
 
+function drawBackground(cx, cy, width, height) {
+  const theme = getTheme();
+  const radius = Math.max(width, height) * 0.65;
+  if (typeof ctx.createRadialGradient === 'function') {
+    const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, radius);
+    grad.addColorStop(0, theme.bgInner);
+    grad.addColorStop(1, theme.bgOuter);
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = theme.bgOuter;
+  }
+  ctx.fillRect(0, 0, width, height);
+
+  // Rotating compass dial ticks
+  if (typeof ctx.save === 'function' && typeof ctx.moveTo === 'function') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(state.dialAngle);
+    const dialRadius = state.maxRingRadius + 24;
+    ctx.strokeStyle = theme.dial;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 24; i++) {
+      const angle = (Math.PI * 2 * i) / 24;
+      const inner = i % 3 === 0 ? dialRadius - 14 : dialRadius - 7;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+      ctx.lineTo(Math.cos(angle) * dialRadius, Math.sin(angle) * dialRadius);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawEffects(cx, cy) {
+  if (state.pulseFlash > 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, state.targetRadius + 8, 0, Math.PI * 2);
+    ctx.strokeStyle = state.pulseColor;
+    ctx.globalAlpha = state.pulseFlash * 0.55;
+    ctx.lineWidth = 10 * state.pulseFlash;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  for (let i = 0; i < state.ripples.length; i++) {
+    const r = state.ripples[i];
+    ctx.beginPath();
+    ctx.arc(cx, cy, r.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = r.color;
+    ctx.globalAlpha = Math.max(0, r.alpha);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  for (let i = 0; i < state.particles.length; i++) {
+    const p = state.particles[i];
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(cx + p.x - p.size / 2, cy + p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawBeatRing(cx, cy) {
+  const theme = getTheme();
   const ringRadius = getBeatRingRadius();
   const diff = Math.abs(ringRadius - state.targetRadius);
   const inPerfect = diff <= state.perfectWindow;
   const inGood = diff <= state.goodWindow;
 
+  // Soft outer aura ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, state.targetRadius, 0, Math.PI * 2);
+  ctx.strokeStyle = theme.accent;
+  ctx.globalAlpha = inPerfect ? 0.35 : inGood ? 0.2 : 0.1;
+  ctx.lineWidth = inPerfect ? 20 : 12;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
   // Target golden beat ring
   ctx.beginPath();
   ctx.arc(cx, cy, state.targetRadius, 0, Math.PI * 2);
   ctx.strokeStyle = inPerfect
-    ? '#ffd700'
+    ? theme.accent
     : inGood
-      ? 'rgba(255, 215, 0, 0.8)'
-      : 'rgba(255, 215, 0, 0.4)';
+      ? 'rgba(255, 215, 0, 0.85)'
+      : 'rgba(255, 215, 0, 0.45)';
   ctx.lineWidth = inPerfect ? 7 : 4;
   ctx.stroke();
 
   // Pulsing beat ring
   ctx.beginPath();
   ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = inPerfect ? '#fff3a0' : '#ffd700';
-  ctx.lineWidth = inPerfect ? 3 : 2;
+  ctx.strokeStyle = inPerfect ? '#fff3a0' : theme.accent;
+  ctx.lineWidth = inPerfect ? 3.5 : 2;
   ctx.stroke();
 }
 
 function drawBelt(belt, cx, cy, halfSpan) {
   const y = cy + belt.yOffset;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fillRect(cx - halfSpan, y + 6, BELT_SPAN, 6);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(cx - halfSpan, y + 3, BELT_SPAN, 12);
 
-  ctx.fillStyle = belt.color;
+  // Moving rail dashes
+  const dashCount = 12;
+  const dashSpacing = BELT_SPAN / dashCount;
+  const offset = ((state.dialAngle * belt.speed * 0.4) % dashSpacing + dashSpacing) % dashSpacing;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  for (let i = 0; i < dashCount; i++) {
+    const dx = -halfSpan + ((i * dashSpacing + offset) % BELT_SPAN);
+    ctx.fillRect(cx + dx - 6, y + 7, 12, 4);
+  }
+
+  // Glowing moving blocks with specular top strip
   const items = belt.items;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    ctx.fillRect(cx + item.x - item.width / 2, y, item.width, item.height);
+    const rx = cx + item.x - item.width / 2;
+    ctx.fillStyle = belt.color;
+    ctx.fillRect(rx, y, item.width, item.height);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(rx + 2, y + 2, item.width - 4, 4);
   }
 }
 
@@ -463,10 +625,9 @@ function render() {
   const cx = width / 2;
   const cy = height / 2;
 
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, width, height);
-
+  drawBackground(cx, cy, width, height);
   drawBeatRing(cx, cy);
+  drawEffects(cx, cy);
   drawBelts(cx, cy);
 
   // Feedback text
