@@ -352,13 +352,16 @@ function handleKeyUp(event) {
   }
 }
 
+let viewWidth = window.innerWidth;
+let viewHeight = window.innerHeight;
+
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  viewWidth = window.innerWidth;
+  viewHeight = window.innerHeight;
 
-  canvas.width = Math.floor(width * dpr);
-  canvas.height = Math.floor(height * dpr);
+  canvas.width = Math.floor(viewWidth * dpr);
+  canvas.height = Math.floor(viewHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
@@ -417,22 +420,23 @@ function drawBeatRing(cx, cy) {
   ctx.stroke();
 }
 
+function drawBelt(belt, cx, cy, halfSpan) {
+  const y = cy + belt.yOffset;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.fillRect(cx - halfSpan, y + 6, BELT_SPAN, 6);
+
+  ctx.fillStyle = belt.color;
+  const items = belt.items;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    ctx.fillRect(cx + item.x - item.width / 2, y, item.width, item.height);
+  }
+}
+
 function drawBelts(cx, cy) {
   const halfSpan = BELT_SPAN / 2;
-
-  for (const belt of [belts.north, belts.south]) {
-    const y = cy + belt.yOffset;
-
-    // Conveyor belt track
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.fillRect(cx - halfSpan, y + 6, BELT_SPAN, 6);
-
-    // Moving belt rectangles
-    ctx.fillStyle = belt.color;
-    for (const item of belt.items) {
-      ctx.fillRect(cx + item.x - item.width / 2, y, item.width, item.height);
-    }
-  }
+  drawBelt(belts.north, cx, cy, halfSpan);
+  drawBelt(belts.south, cx, cy, halfSpan);
 }
 
 function drawHUD() {
@@ -454,8 +458,8 @@ function drawHUD() {
 }
 
 function render() {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const width = viewWidth;
+  const height = viewHeight;
   const cx = width / 2;
   const cy = height / 2;
 
@@ -489,6 +493,7 @@ function render() {
 
 let lastTime = performance.now();
 let accumulator = 0;
+const MAX_STEPS_PER_FRAME = 5;
 
 function loop(now) {
   const rawDt = Math.max(0, Math.min((now - lastTime) / 1000, 0.1));
@@ -500,9 +505,11 @@ function loop(now) {
   }
 
   accumulator += rawDt;
-  while (accumulator >= FIXED_DT) {
+  let steps = 0;
+  while (accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME) {
     update(FIXED_DT);
     accumulator -= FIXED_DT;
+    steps += 1;
   }
 
   render();
