@@ -471,16 +471,44 @@ function drawOverlay(title, subtitle, color, cx, cy) {
 
 function drawBackground(cx, cy, width, height) {
   const theme = getTheme();
-  const radius = Math.max(width, height) * 0.65;
+  const radius = Math.max(width, height) * 0.7;
   if (typeof ctx.createRadialGradient === 'function') {
-    const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, radius);
+    const grad = ctx.createRadialGradient(cx, cy, 24, cx, cy, radius);
     grad.addColorStop(0, theme.bgInner);
+    grad.addColorStop(0.65, '#070b14');
     grad.addColorStop(1, theme.bgOuter);
     ctx.fillStyle = grad;
   } else {
     ctx.fillStyle = theme.bgOuter;
   }
   ctx.fillRect(0, 0, width, height);
+
+  // Subtle clean blueprint grid
+  if (typeof ctx.moveTo === 'function') {
+    const grid = 48;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = cx % grid; x < width; x += grid) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (let y = cy % grid; y < height; y += grid) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+  }
+
+  // Faint concentric compass guide rings
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, state.maxRingRadius + 46, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, state.maxRingRadius + 96, 0, Math.PI * 2);
+  ctx.stroke();
 
   // Rotating compass dial ticks
   if (typeof ctx.save === 'function' && typeof ctx.moveTo === 'function') {
