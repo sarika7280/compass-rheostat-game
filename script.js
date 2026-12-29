@@ -420,8 +420,29 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+const AMBIENT_COUNT = 28;
+const ambientMotes = [];
+for (let i = 0; i < AMBIENT_COUNT; i++) {
+  ambientMotes.push({
+    x: Math.random(),
+    y: Math.random(),
+    r: 1.2 + Math.random() * 2.2,
+    vy: 0.012 + Math.random() * 0.025,
+    vx: (Math.random() - 0.5) * 0.01,
+    phase: Math.random() * Math.PI * 2,
+  });
+}
+
 function updateEffects(dt) {
   state.dialAngle += dt * state.meterSpeed * (0.25 + state.level * 0.08);
+  for (let i = 0; i < AMBIENT_COUNT; i++) {
+    const m = ambientMotes[i];
+    m.x += m.vx * dt;
+    m.y -= m.vy * dt * (0.6 + state.meterSpeed * 0.35);
+    if (m.y < -0.02) { m.y = 1.02; m.x = Math.random(); }
+    if (m.x < -0.02) m.x = 1.02;
+    if (m.x > 1.02) m.x = -0.02;
+  }
   if (state.pulseFlash > 0) {
     state.pulseFlash = Math.max(0, state.pulseFlash - dt * 3.0);
   }
@@ -558,6 +579,16 @@ function drawBackground(cx, cy, width, height) {
     }
     ctx.restore();
   }
+
+  // Ambient drifting light motes
+  for (let i = 0; i < AMBIENT_COUNT; i++) {
+    const m = ambientMotes[i];
+    const alpha = 0.18 + 0.28 * Math.abs(Math.sin(state.dialAngle * 1.6 + m.phase));
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = i % 2 === 0 ? theme.accent : theme.north;
+    ctx.fillRect(m.x * width, m.y * height, m.r, m.r);
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawEffects(cx, cy) {
@@ -624,6 +655,44 @@ function drawBeatRing(cx, cy) {
   ctx.strokeStyle = inPerfect ? '#fff3a0' : theme.accent;
   ctx.lineWidth = inPerfect ? 3.5 : 2;
   ctx.stroke();
+
+  // Counter-rotating orbiting energy arcs
+  ctx.strokeStyle = theme.north;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, state.targetRadius + 18, state.dialAngle * 1.4, state.dialAngle * 1.4 + 1.1);
+  ctx.stroke();
+  ctx.strokeStyle = theme.south;
+  ctx.beginPath();
+  ctx.arc(cx, cy, state.targetRadius + 18, -state.dialAngle * 1.4 + Math.PI, -state.dialAngle * 1.4 + Math.PI + 1.1);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Center compass needle reacting to belt balance
+  if (typeof ctx.save === 'function' && typeof ctx.moveTo === 'function') {
+    const balance = (belts.north.speed + belts.south.speed) / 200;
+    const needleAngle = balance * Math.PI * 0.6 + Math.sin(state.dialAngle * 0.9) * 0.08;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(needleAngle);
+    ctx.strokeStyle = theme.north;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -34);
+    ctx.stroke();
+    ctx.strokeStyle = theme.south;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 34);
+    ctx.stroke();
+    ctx.fillStyle = theme.accent;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawBelt(belt, cx, cy, halfSpan) {
