@@ -55,6 +55,8 @@ const FIXED_DT = 1 / TARGET_FPS;
 
 const state = {
   mode: STATES.BOOT,
+  level: 1,
+  levelName: 'Level 1: Timing Tutorial',
   northBelt: 0,
   southBelt: 0,
   meterSpeed: 1.0,
@@ -62,7 +64,7 @@ const state = {
   targetRadius: 110,
   maxRingRadius: 170,
   score: 0,
-  targetScore: 300,
+  targetScore: 50,
   misses: 0,
   maxMisses: 3,
   feedback: '',
@@ -314,11 +316,18 @@ function drawHUD() {
   ctx.fillStyle = '#d0d7de';
   ctx.font = '14px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
+  ctx.fillText(`${state.levelName}  |  State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
   ctx.fillText(`Master Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
   ctx.fillText(`North Belt: ${getEffectiveBeltSpeed(belts.north).toFixed(1)} px/s (base ${belts.north.speed}, A/Left)`, 20, 74);
   ctx.fillText(`South Belt: ${getEffectiveBeltSpeed(belts.south).toFixed(1)} px/s (base ${belts.south.speed}, D/Right)`, 20, 96);
   ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
+
+  if (state.mode === STATES.PLAY) {
+    ctx.fillStyle = '#ffd700';
+    ctx.textAlign = 'center';
+    ctx.fillText('Tutorial: Press SPACE when the ring aligns with the golden circle', window.innerWidth / 2, window.innerHeight - 36);
+    ctx.textAlign = 'left';
+  }
 }
 
 function render() {
@@ -344,9 +353,9 @@ function render() {
   drawHUD();
 
   if (state.mode === STATES.BOOT) {
-    drawOverlay('COMPASS RHEOSTAT', 'Press SPACE or R to Start', '#ffd700', cx, cy);
+    drawOverlay('COMPASS RHEOSTAT', `${state.levelName} — Press SPACE or R to Start`, '#ffd700', cx, cy);
   } else if (state.mode === STATES.WIN) {
-    drawOverlay('YOU WIN', 'Press R to Restart', '#3fb950', cx, cy);
+    drawOverlay('LEVEL 1 COMPLETE', 'Tutorial Passed! Press R to Restart', '#3fb950', cx, cy);
   } else if (state.mode === STATES.LOSE) {
     drawOverlay('YOU LOSE', 'Press R to Restart', '#ff6b6b', cx, cy);
   }
