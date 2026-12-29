@@ -117,12 +117,21 @@ const TARGET_FPS = 60;
 const FIXED_DT = 1 / TARGET_FPS;
 
 const LEVEL_THEMES = [
-  { bgInner: '#0d1526', bgOuter: '#000000', north: '#58a6ff', south: '#ff7b72', accent: '#ffd700', dial: 'rgba(88, 166, 255, 0.22)' },
-  { bgInner: '#081d26', bgOuter: '#000000', north: '#39d0d8', south: '#f0883e', accent: '#ffcf40', dial: 'rgba(57, 208, 216, 0.24)' },
-  { bgInner: '#1a102b', bgOuter: '#000000', north: '#a371f7', south: '#f778ba', accent: '#ffd700', dial: 'rgba(163, 113, 247, 0.24)' },
-  { bgInner: '#240f1d', bgOuter: '#000000', north: '#ff7b72', south: '#d29922', accent: '#ffae42', dial: 'rgba(255, 123, 114, 0.25)' },
-  { bgInner: '#0a2118', bgOuter: '#000000', north: '#3fb950', south: '#58a6ff', accent: '#ffe066', dial: 'rgba(63, 185, 80, 0.28)' },
+  { bgInner: '#0d1526', bgOuter: '#000000', north: '#58a6ff', south: '#ff7b72', accent: '#ffd700', dial: 'rgba(88, 166, 255, 0.22)', bgImage: 'assets/level1.jpg' },
+  { bgInner: '#081d26', bgOuter: '#000000', north: '#39d0d8', south: '#f0883e', accent: '#ffcf40', dial: 'rgba(57, 208, 216, 0.24)', bgImage: 'assets/level2.jpg' },
+  { bgInner: '#1a102b', bgOuter: '#000000', north: '#a371f7', south: '#f778ba', accent: '#ffd700', dial: 'rgba(163, 113, 247, 0.24)', bgImage: 'assets/level3.jpg' },
+  { bgInner: '#240f1d', bgOuter: '#000000', north: '#ff7b72', south: '#d29922', accent: '#ffae42', dial: 'rgba(255, 123, 114, 0.25)', bgImage: 'assets/level4.jpg' },
+  { bgInner: '#0a2118', bgOuter: '#000000', north: '#3fb950', south: '#58a6ff', accent: '#ffe066', dial: 'rgba(63, 185, 80, 0.28)', bgImage: 'assets/level5.jpg' },
 ];
+
+const bgImages = [];
+if (typeof Image === 'function') {
+  for (let i = 0; i < LEVEL_THEMES.length; i++) {
+    const img = new Image();
+    img.src = LEVEL_THEMES[i].bgImage;
+    bgImages.push(img);
+  }
+}
 
 const state = {
   mode: STATES.BOOT,
@@ -482,6 +491,27 @@ function drawBackground(cx, cy, width, height) {
     ctx.fillStyle = theme.bgOuter;
   }
   ctx.fillRect(0, 0, width, height);
+
+  // Animated level-specific background image (smooth zoom & pan drift)
+  const bgImg = bgImages[clamp(state.level - 1, 0, bgImages.length - 1)];
+  if (bgImg && bgImg.complete && bgImg.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+    const t = state.dialAngle * 0.45;
+    const zoom = 1.08 + Math.sin(t) * 0.04;
+    const imgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
+    const viewAspect = width / height;
+    let drawW = width * zoom;
+    let drawH = height * zoom;
+    if (viewAspect > imgAspect) {
+      drawH = drawW / imgAspect;
+    } else {
+      drawW = drawH * imgAspect;
+    }
+    const panX = Math.cos(t * 0.8) * (drawW - width) * 0.25;
+    const panY = Math.sin(t * 0.6) * (drawH - height) * 0.25;
+    ctx.globalAlpha = 0.65 + Math.sin(t * 1.4) * 0.08;
+    ctx.drawImage(bgImg, (width - drawW) / 2 + panX, (height - drawH) / 2 + panY, drawW, drawH);
+    ctx.globalAlpha = 1;
+  }
 
   // Subtle clean blueprint grid
   if (typeof ctx.moveTo === 'function') {
