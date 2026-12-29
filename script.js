@@ -122,11 +122,16 @@ function adjustSouthBelt(delta) {
   state.southBelt = belts.south.speed;
 }
 
+function getEffectiveBeltSpeed(belt) {
+  return belt.speed * state.meterSpeed;
+}
+
 function updateBelts(dt) {
   const halfSpan = BELT_SPAN / 2;
   for (const belt of [belts.north, belts.south]) {
+    const effectiveSpeed = getEffectiveBeltSpeed(belt);
     for (const item of belt.items) {
-      item.x += belt.speed * dt;
+      item.x += effectiveSpeed * dt;
       if (item.x > halfSpan) {
         item.x -= BELT_SPAN;
       } else if (item.x < -halfSpan) {
@@ -302,9 +307,9 @@ function drawHUD() {
   ctx.font = '14px monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
-  ctx.fillText(`Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
-  ctx.fillText(`North Belt: ${belts.north.speed} px/s (A/Left)`, 20, 74);
-  ctx.fillText(`South Belt: ${belts.south.speed} px/s (D/Right)`, 20, 96);
+  ctx.fillText(`Master Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
+  ctx.fillText(`North Belt: ${getEffectiveBeltSpeed(belts.north).toFixed(1)} px/s (base ${belts.north.speed}, A/Left)`, 20, 74);
+  ctx.fillText(`South Belt: ${getEffectiveBeltSpeed(belts.south).toFixed(1)} px/s (base ${belts.south.speed}, D/Right)`, 20, 96);
   ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
 }
 
