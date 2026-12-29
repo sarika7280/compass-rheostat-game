@@ -13,8 +13,42 @@ const VALID_STATES = new Set(Object.values(STATES));
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4.0;
 const SPEED_STEP = 0.25;
-const BELT_STEP = 10;
-const BELT_LIMIT = 150;
+const BELT_STEP = 20;
+const BELT_LIMIT = 300;
+const BELT_SPAN = 480;
+const BELT_ITEM_WIDTH = 44;
+const BELT_ITEM_HEIGHT = 18;
+const BELT_ITEM_COUNT = 5;
+
+function createBeltItems() {
+  const items = [];
+  const spacing = BELT_SPAN / BELT_ITEM_COUNT;
+  for (let i = 0; i < BELT_ITEM_COUNT; i++) {
+    items.push({
+      x: -BELT_SPAN / 2 + i * spacing,
+      width: BELT_ITEM_WIDTH,
+      height: BELT_ITEM_HEIGHT,
+    });
+  }
+  return items;
+}
+
+const belts = {
+  north: {
+    yOffset: -165,
+    speed: 80,
+    defaultSpeed: 80,
+    color: '#58a6ff',
+    items: createBeltItems(),
+  },
+  south: {
+    yOffset: 147,
+    speed: -60,
+    defaultSpeed: -60,
+    color: '#ff7b72',
+    items: createBeltItems(),
+  },
+};
 
 const TARGET_FPS = 60;
 const FIXED_DT = 1 / TARGET_FPS;
@@ -48,8 +82,12 @@ function clamp(value, min, max) {
 }
 
 function resetLevelData() {
-  state.northBelt = 0;
-  state.southBelt = 0;
+  belts.north.speed = belts.north.defaultSpeed;
+  belts.north.items = createBeltItems();
+  belts.south.speed = belts.south.defaultSpeed;
+  belts.south.items = createBeltItems();
+  state.northBelt = belts.north.speed;
+  state.southBelt = belts.south.speed;
   state.meterSpeed = 1.0;
   state.beatPhase = 0;
   state.score = 0;
@@ -75,11 +113,27 @@ function restartLevel() {
 }
 
 function adjustNorthBelt(delta) {
-  state.northBelt = clamp(state.northBelt + delta, -BELT_LIMIT, BELT_LIMIT);
+  belts.north.speed = clamp(belts.north.speed + delta, -BELT_LIMIT, BELT_LIMIT);
+  state.northBelt = belts.north.speed;
 }
 
 function adjustSouthBelt(delta) {
-  state.southBelt = clamp(state.southBelt + delta, -BELT_LIMIT, BELT_LIMIT);
+  belts.south.speed = clamp(belts.south.speed + delta, -BELT_LIMIT, BELT_LIMIT);
+  state.southBelt = belts.south.speed;
+}
+
+function updateBelts(dt) {
+  const halfSpan = BELT_SPAN / 2;
+  for (const belt of [belts.north, belts.south]) {
+    for (const item of belt.items) {
+      item.x += belt.speed * dt;
+      if (item.x > halfSpan) {
+        item.x -= BELT_SPAN;
+      } else if (item.x < -halfSpan) {
+        item.x += BELT_SPAN;
+      }
+    }
+  }
 }
 
 function adjustMeterSpeed(delta) {
@@ -183,6 +237,7 @@ function update(dt) {
     return;
   }
 
+  updateBelts(dt);
   state.beatPhase = (state.beatPhase + dt * state.meterSpeed * 0.5) % 1;
 
   if (state.feedbackTimer > 0) {
@@ -225,18 +280,21 @@ function drawBeatRing(cx, cy) {
 }
 
 function drawBelts(cx, cy) {
-  // Belt tracks
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fillRect(cx - BELT_LIMIT - 40, cy - 156, (BELT_LIMIT + 40) * 2, 4);
-  ctx.fillRect(cx - BELT_LIMIT - 40, cy + 152, (BELT_LIMIT + 40) * 2, 4);
+  const halfSpan = BELT_SPAN / 2;
 
-  // North belt bar (above center)
-  ctx.fillStyle = '#58a6ff';
-  ctx.fillRect(cx + state.northBelt - 40, cy - 160, 80, 12);
+  for (const belt of [belts.north, belts.south]) {
+    const y = cy + belt.yOffset;
 
-  // South belt bar (below center)
-  ctx.fillStyle = '#ff7b72';
-  ctx.fillRect(cx + state.southBelt - 40, cy + 148, 80, 12);
+    // Conveyor belt track
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(cx - halfSpan, y + 6, BELT_SPAN, 6);
+
+    // Moving belt rectangles
+    ctx.fillStyle = belt.color;
+    for (const item of belt.items) {
+      ctx.fillRect(cx + item.x - item.width / 2, y, item.width, item.height);
+    }
+  }
 }
 
 function drawHUD() {
@@ -245,8 +303,8 @@ function drawHUD() {
   ctx.textAlign = 'left';
   ctx.fillText(`State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
   ctx.fillText(`Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
-  ctx.fillText(`North Belt: ${state.northBelt} (A/Left)`, 20, 74);
-  ctx.fillText(`South Belt: ${state.southBelt} (D/Right)`, 20, 96);
+  ctx.fillText(`North Belt: ${belts.north.speed} px/s (A/Left)`, 20, 74);
+  ctx.fillText(`South Belt: ${belts.south.speed} px/s (D/Right)`, 20, 96);
   ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
 }
 
