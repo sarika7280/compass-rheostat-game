@@ -197,6 +197,9 @@ const state = {
   targetRadius: 110,
   maxRingRadius: 170,
   score: 0,
+  hits: 0,
+  perfectHits: 0,
+  streak: 0,
   highScores: loadHighScores(),
   targetScore: LEVELS[0].targetScore,
   timeLimit: LEVELS[0].timeLimit,
@@ -288,6 +291,9 @@ function loadLevel(levelNumber) {
   state.southBelt = belts.south.speed;
   state.beatPhase = 0;
   state.score = 0;
+  state.hits = 0;
+  state.perfectHits = 0;
+  state.streak = 0;
   state.misses = 0;
   state.feedback = '';
   state.feedbackTimer = 0;
@@ -388,6 +394,26 @@ function getBeatRingRadii() {
   return [getBeatRingRadius(0)];
 }
 
+function getWinProgress() {
+  if (state.level === 2) {
+    return { met: state.perfectHits >= 2, label: `Goal: ${state.perfectHits}/2 PERFECT hits` };
+  }
+  if (state.level === 3) {
+    return { met: state.streak >= 3, label: `Goal: ${state.streak}/3 hit streak` };
+  }
+  if (state.level === 4) {
+    return { met: state.hits >= 3, label: `Goal: ${state.hits}/3 moving-target hits` };
+  }
+  if (state.level === 5) {
+    const balanced = Math.abs(belts.north.speed + belts.south.speed) <= 40;
+    return {
+      met: state.score >= state.targetScore && balanced,
+      label: `Goal: ${state.score}/${state.targetScore} pts + balanced belts (${balanced ? 'OK' : 'adjust A/D'})`,
+    };
+  }
+  return { met: state.score >= state.targetScore, label: `Goal: ${state.score}/${state.targetScore} pts` };
+}
+
 function matchBeatRing() {
   const radii = getBeatRingRadii();
   let diff = Infinity;
@@ -397,21 +423,27 @@ function matchBeatRing() {
 
   if (diff <= state.perfectWindow) {
     state.score += 100;
+    state.hits += 1;
+    state.perfectHits += 1;
+    state.streak += 1;
     state.feedback = 'PERFECT!';
     spawnHitEffect('#ffd700', 22);
   } else if (diff <= state.goodWindow) {
     state.score += 50;
+    state.hits += 1;
+    state.streak += 1;
     state.feedback = 'GOOD';
     spawnHitEffect('#3fb950', 12);
   } else {
     state.misses += 1;
+    state.streak = 0;
     state.feedback = 'MISS';
     spawnHitEffect('#ff6b6b', 8);
   }
   state.feedbackTimer = 0.8;
   updateHighScore();
 
-  if (state.score >= state.targetScore) {
+  if (getWinProgress().met) {
     unlockNextLevel();
     setState(STATES.WIN);
   } else if (state.misses >= state.maxMisses) {
@@ -830,6 +862,9 @@ function drawHUD() {
   ctx.fillText(`North Belt: ${getEffectiveBeltSpeed(belts.north).toFixed(1)} px/s (base ${belts.north.speed}, A/Left)`, 20, 74);
   ctx.fillText(`South Belt: ${getEffectiveBeltSpeed(belts.south).toFixed(1)} px/s (base ${belts.south.speed}, D/Right)`, 20, 96);
   ctx.fillText(`Score: ${state.score}/${state.targetScore}  Best: ${getLevelHighScore()}  Misses: ${state.misses}/${state.maxMisses}`, 20, 118);
+  ctx.fillStyle = '#ffd700';
+  ctx.fillText(getWinProgress().label, 20, 140);
+  ctx.fillStyle = '#d0d7de';
 
   // Level countdown timer (top-center)
   const timeRatio = state.timeLimit > 0 ? clamp(state.timeLeft / state.timeLimit, 0, 1) : 0;
