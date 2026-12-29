@@ -247,9 +247,19 @@ function updateBelts(dt) {
   }
 }
 
+function isSpaceKey(event) {
+  return event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar';
+}
+
+function syncSpeeds() {
+  state.northBelt = belts.north.speed;
+  state.southBelt = belts.south.speed;
+}
+
 function adjustMeterSpeed(delta) {
   const next = state.meterSpeed + delta;
   state.meterSpeed = Math.round(clamp(next, MIN_SPEED, MAX_SPEED) * 100) / 100;
+  syncSpeeds();
 }
 
 function getBeatRingRadius() {
@@ -281,9 +291,10 @@ function matchBeatRing() {
 }
 
 function handleKeyDown(event) {
-  const key = event.key.toLowerCase();
+  const key = (event.key || '').toLowerCase();
+  const isSpace = isSpaceKey(event);
 
-  if (key === ' ' || key === 'arrowleft' || key === 'arrowright') {
+  if (isSpace || key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
     event.preventDefault();
   }
 
@@ -293,14 +304,14 @@ function handleKeyDown(event) {
   }
 
   if (state.mode === STATES.BOOT) {
-    if ((key === ' ' || key === 'enter') && !event.repeat) {
+    if ((isSpace || key === 'enter') && !event.repeat) {
       restartLevel();
     }
     return;
   }
 
   if (state.mode === STATES.WIN) {
-    if ((key === ' ' || key === 'enter') && !event.repeat) {
+    if ((isSpace || key === 'enter') && !event.repeat) {
       nextLevel();
     }
     return;
@@ -322,7 +333,7 @@ function handleKeyDown(event) {
   } else if (key === 's') {
     state.keys.down = true;
     adjustMeterSpeed(-SPEED_STEP);
-  } else if (key === ' ' && !event.repeat) {
+  } else if (isSpace && !event.repeat) {
     matchBeatRing();
   }
 }
@@ -352,13 +363,6 @@ function resizeCanvas() {
 }
 
 function update(dt) {
-  if (state.mode === STATES.WIN) {
-    if ((key === ' ' || key === 'enter') && !event.repeat) {
-      nextLevel();
-    }
-    return;
-  }
-
   if (state.mode !== STATES.PLAY) {
     return;
   }
