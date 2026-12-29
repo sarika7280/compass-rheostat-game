@@ -1,6 +1,15 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
+const STATES = {
+  BOOT: 'boot',
+  PLAY: 'play',
+  WIN: 'win',
+  LOSE: 'lose',
+};
+
+const VALID_STATES = new Set(Object.values(STATES));
+
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4.0;
 const SPEED_STEP = 0.25;
@@ -8,6 +17,7 @@ const BELT_STEP = 10;
 const BELT_LIMIT = 150;
 
 const state = {
+  mode: STATES.BOOT,
   northBelt: 0,
   southBelt: 0,
   meterSpeed: 1.0,
@@ -15,6 +25,9 @@ const state = {
   targetRadius: 110,
   maxRingRadius: 170,
   score: 0,
+  targetScore: 300,
+  misses: 0,
+  maxMisses: 3,
   feedback: '',
   feedbackTimer: 0,
   keys: {
@@ -27,6 +40,33 @@ const state = {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function resetLevelData() {
+  state.northBelt = 0;
+  state.southBelt = 0;
+  state.meterSpeed = 1.0;
+  state.beatPhase = 0;
+  state.score = 0;
+  state.misses = 0;
+  state.feedback = '';
+  state.feedbackTimer = 0;
+}
+
+function setState(nextState) {
+  if (!VALID_STATES.has(nextState)) {
+    return false;
+  }
+  state.mode = nextState;
+  if (nextState === STATES.PLAY) {
+    state.feedbackTimer = 0;
+  }
+  return true;
+}
+
+function restartLevel() {
+  resetLevelData();
+  setState(STATES.PLAY);
 }
 
 function adjustNorthBelt(delta) {
@@ -57,9 +97,16 @@ function matchBeatRing() {
     state.score += 50;
     state.feedback = 'GOOD';
   } else {
+    state.misses += 1;
     state.feedback = 'MISS';
   }
   state.feedbackTimer = 0.8;
+
+  if (state.score >= state.targetScore) {
+    setState(STATES.WIN);
+  } else if (state.misses >= state.maxMisses) {
+    setState(STATES.LOSE);
+  }
 }
 
 function handleKeyDown(event) {
@@ -67,6 +114,22 @@ function handleKeyDown(event) {
 
   if (key === ' ' || key === 'arrowleft' || key === 'arrowright') {
     event.preventDefault();
+  }
+
+  if (key === 'r' && !event.repeat) {
+    restartLevel();
+    return;
+  }
+
+  if (state.mode === STATES.BOOT) {
+    if ((key === ' ' || key === 'enter') && !event.repeat) {
+      restartLevel();
+    }
+    return;
+  }
+
+  if (state.mode !== STATES.PLAY) {
+    return;
   }
 
   if (key === 'a' || key === 'arrowleft') {
@@ -111,6 +174,10 @@ function resizeCanvas() {
 }
 
 function update(dt) {
+  if (state.mode !== STATES.PLAY) {
+    return;
+  }
+
   state.beatPhase = (state.beatPhase + dt * state.meterSpeed * 0.5) % 1;
 
   if (state.feedbackTimer > 0) {
@@ -119,6 +186,20 @@ function update(dt) {
       state.feedback = '';
     }
   }
+}
+
+function drawOverlay(title, subtitle, color, cx, cy) {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = color;
+  ctx.font = 'bold 36px monospace';
+  ctx.fillText(title, cx, cy - 12);
+
+  ctx.fillStyle = '#d0d7de';
+  ctx.font = '16px monospace';
+  ctx.fillText(subtitle, cx, cy + 24);
 }
 
 function render() {
@@ -154,7 +235,7 @@ function render() {
   ctx.fillRect(cx + state.southBelt - 40, cy + 148, 80, 12);
 
   // Feedback text
-  if (state.feedback) {
+  if (state.feedback && state.mode === STATES.PLAY) {
     ctx.fillStyle = state.feedback === 'MISS' ? '#ff6b6b' : '#ffd700';
     ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
@@ -165,10 +246,19 @@ function render() {
   ctx.fillStyle = '#d0d7de';
   ctx.font = '14px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 30);
-  ctx.fillText(`North Belt: ${state.northBelt} (A/Left)`, 20, 52);
-  ctx.fillText(`South Belt: ${state.southBelt} (D/Right)`, 20, 74);
-  ctx.fillText(`Score: ${state.score} (Space on ring)`, 20, 96);
+  ctx.fillText(`State: ${state.mode.toUpperCase()}`, 20, 30);
+  ctx.fillText(`Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
+  ctx.fillText(`North Belt: ${state.northBelt} (A/Left)`, 20, 74);
+  ctx.fillText(`South Belt: ${state.southBelt} (D/Right)`, 20, 96);
+  ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
+
+  if (state.mode === STATES.BOOT) {
+    drawOverlay('COMPASS RHEOSTAT', 'Press SPACE or R to Start', '#ffd700', cx, cy);
+  } else if (state.mode === STATES.WIN) {
+    drawOverlay('YOU WIN', 'Press R to Restart', '#3fb950', cx, cy);
+  } else if (state.mode === STATES.LOSE) {
+    drawOverlay('YOU LOSE', 'Press R to Restart', '#ff6b6b', cx, cy);
+  }
 }
 
 let lastTime = performance.now();
