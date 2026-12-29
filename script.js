@@ -24,62 +24,67 @@ const LEVELS = [
   {
     level: 1,
     name: 'Level 1: Timing Tutorial',
+    mechanic: 'expand',
     northSpeed: 80,
     southSpeed: -60,
     meterSpeed: 1.0,
     perfectWindow: 14,
     goodWindow: 30,
-    targetScore: 50,
+    targetScore: 100,
     itemCount: 5,
-    hint: 'Tutorial: Press SPACE when the ring aligns with the golden circle',
+    hint: 'Expanding Ring: Press SPACE as the ring expands onto the golden circle',
   },
   {
     level: 2,
-    name: 'Level 2: Twin Pulleys',
-    northSpeed: 120,
-    southSpeed: -100,
-    meterSpeed: 1.25,
+    name: 'Level 2: Reverse Pulse',
+    mechanic: 'shrink',
+    northSpeed: 90,
+    southSpeed: 90,
+    meterSpeed: 1.0,
     perfectWindow: 12,
-    goodWindow: 24,
+    goodWindow: 26,
     targetScore: 150,
-    itemCount: 6,
-    hint: 'Faster belts and tighter ring window — hit 150 pts',
+    itemCount: 4,
+    hint: 'Shrinking Ring: Both belts flow right — match the inward-shrinking ring!',
   },
   {
     level: 3,
-    name: 'Level 3: Counter Drift',
-    northSpeed: 160,
-    southSpeed: -130,
-    meterSpeed: 1.5,
-    perfectWindow: 10,
-    goodWindow: 20,
+    name: 'Level 3: Pendulum Swing',
+    mechanic: 'pendulum',
+    northSpeed: 110,
+    southSpeed: -110,
+    meterSpeed: 1.1,
+    perfectWindow: 11,
+    goodWindow: 24,
     targetScore: 200,
-    itemCount: 7,
-    hint: 'Asymmetric counter-drift — stay on the golden beat',
+    itemCount: 6,
+    hint: 'Pendulum Ring: The ring bounces back and forth across the golden target!',
   },
   {
     level: 4,
-    name: 'Level 4: Rheostat Rush',
-    northSpeed: 200,
-    southSpeed: -170,
-    meterSpeed: 1.75,
-    perfectWindow: 8,
-    goodWindow: 16,
-    targetScore: 250,
-    itemCount: 8,
-    hint: 'High velocity belts — precision timing required',
+    name: 'Level 4: Shifting Target',
+    mechanic: 'movingTarget',
+    northSpeed: 50,
+    southSpeed: -140,
+    meterSpeed: 1.0,
+    perfectWindow: 12,
+    goodWindow: 24,
+    targetScore: 200,
+    itemCount: 7,
+    hint: 'Moving Target: The golden ring itself drifts in and out — track it!',
   },
   {
     level: 5,
-    name: 'Level 5: Golden Equilibrium',
-    northSpeed: 240,
-    southSpeed: -210,
-    meterSpeed: 2.0,
-    perfectWindow: 6,
-    goodWindow: 12,
-    targetScore: 300,
-    itemCount: 9,
-    hint: 'Final challenge — master the tightest golden window',
+    name: 'Level 5: Twin Echo',
+    mechanic: 'doubleRing',
+    northSpeed: 125,
+    southSpeed: -125,
+    meterSpeed: 1.15,
+    perfectWindow: 11,
+    goodWindow: 22,
+    targetScore: 250,
+    itemCount: 8,
+    hint: 'Twin Echo: Two rings pulse out of phase — match either one!',
   },
 ];
 
@@ -175,6 +180,8 @@ const state = {
   level: 1,
   unlockedLevel: 1,
   levelName: LEVELS[0].name,
+  mechanic: LEVELS[0].mechanic,
+  baseTargetRadius: 110,
   perfectWindow: LEVELS[0].perfectWindow,
   goodWindow: LEVELS[0].goodWindow,
   levelHint: LEVELS[0].hint,
@@ -249,6 +256,8 @@ function loadLevel(levelNumber) {
 
   state.level = cfg.level;
   state.levelName = cfg.name;
+  state.mechanic = cfg.mechanic;
+  state.targetRadius = state.baseTargetRadius;
   state.perfectWindow = cfg.perfectWindow;
   state.goodWindow = cfg.goodWindow;
   state.targetScore = cfg.targetScore;
@@ -352,13 +361,30 @@ function adjustMeterSpeed(delta) {
   syncSpeeds();
 }
 
-function getBeatRingRadius() {
-  return state.beatPhase * state.maxRingRadius;
+function getBeatRingRadius(phaseOffset = 0) {
+  const phase = (state.beatPhase + phaseOffset) % 1;
+  if (state.mechanic === 'shrink') {
+    return (1 - phase) * state.maxRingRadius;
+  }
+  if (state.mechanic === 'pendulum') {
+    return (0.5 - 0.5 * Math.cos(phase * Math.PI * 2)) * state.maxRingRadius;
+  }
+  return phase * state.maxRingRadius;
+}
+
+function getBeatRingRadii() {
+  if (state.mechanic === 'doubleRing') {
+    return [getBeatRingRadius(0), getBeatRingRadius(0.5)];
+  }
+  return [getBeatRingRadius(0)];
 }
 
 function matchBeatRing() {
-  const ringRadius = getBeatRingRadius();
-  const diff = Math.abs(ringRadius - state.targetRadius);
+  const radii = getBeatRingRadii();
+  let diff = Infinity;
+  for (let i = 0; i < radii.length; i++) {
+    diff = Math.min(diff, Math.abs(radii[i] - state.targetRadius));
+  }
 
   if (diff <= state.perfectWindow) {
     state.score += 100;
@@ -516,6 +542,12 @@ function update(dt) {
   updateBelts(dt);
   state.beatPhase = (state.beatPhase + dt * state.meterSpeed * 0.5) % 1;
 
+  if (state.mechanic === 'movingTarget') {
+    state.targetRadius = state.baseTargetRadius + Math.sin(state.dialAngle * 1.1) * 34;
+  } else {
+    state.targetRadius = state.baseTargetRadius;
+  }
+
   if (state.feedbackTimer > 0) {
     state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
     if (state.feedbackTimer === 0) {
@@ -663,8 +695,11 @@ function drawEffects(cx, cy) {
 
 function drawBeatRing(cx, cy) {
   const theme = getTheme();
-  const ringRadius = getBeatRingRadius();
-  const diff = Math.abs(ringRadius - state.targetRadius);
+  const radii = getBeatRingRadii();
+  let diff = Infinity;
+  for (let i = 0; i < radii.length; i++) {
+    diff = Math.min(diff, Math.abs(radii[i] - state.targetRadius));
+  }
   const inPerfect = diff <= state.perfectWindow;
   const inGood = diff <= state.goodWindow;
 
@@ -688,12 +723,14 @@ function drawBeatRing(cx, cy) {
   ctx.lineWidth = inPerfect ? 7 : 4;
   ctx.stroke();
 
-  // Pulsing beat ring
-  ctx.beginPath();
-  ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = inPerfect ? '#fff3a0' : theme.accent;
-  ctx.lineWidth = inPerfect ? 3.5 : 2;
-  ctx.stroke();
+  // Pulsing beat ring(s)
+  for (let i = 0; i < radii.length; i++) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radii[i], 0, Math.PI * 2);
+    ctx.strokeStyle = inPerfect ? '#fff3a0' : (i === 0 ? theme.accent : theme.north);
+    ctx.lineWidth = inPerfect ? 3.5 : 2;
+    ctx.stroke();
+  }
 
   // Counter-rotating orbiting energy arcs
   ctx.strokeStyle = theme.north;
