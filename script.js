@@ -20,10 +20,73 @@ const BELT_ITEM_WIDTH = 44;
 const BELT_ITEM_HEIGHT = 18;
 const BELT_ITEM_COUNT = 5;
 
-function createBeltItems() {
+const LEVELS = [
+  {
+    level: 1,
+    name: 'Level 1: Timing Tutorial',
+    northSpeed: 80,
+    southSpeed: -60,
+    meterSpeed: 1.0,
+    perfectWindow: 14,
+    goodWindow: 30,
+    targetScore: 50,
+    itemCount: 5,
+    hint: 'Tutorial: Press SPACE when the ring aligns with the golden circle',
+  },
+  {
+    level: 2,
+    name: 'Level 2: Twin Pulleys',
+    northSpeed: 120,
+    southSpeed: -100,
+    meterSpeed: 1.25,
+    perfectWindow: 12,
+    goodWindow: 24,
+    targetScore: 150,
+    itemCount: 6,
+    hint: 'Faster belts and tighter ring window — hit 150 pts',
+  },
+  {
+    level: 3,
+    name: 'Level 3: Counter Drift',
+    northSpeed: 160,
+    southSpeed: -130,
+    meterSpeed: 1.5,
+    perfectWindow: 10,
+    goodWindow: 20,
+    targetScore: 200,
+    itemCount: 7,
+    hint: 'Asymmetric counter-drift — stay on the golden beat',
+  },
+  {
+    level: 4,
+    name: 'Level 4: Rheostat Rush',
+    northSpeed: 200,
+    southSpeed: -170,
+    meterSpeed: 1.75,
+    perfectWindow: 8,
+    goodWindow: 16,
+    targetScore: 250,
+    itemCount: 8,
+    hint: 'High velocity belts — precision timing required',
+  },
+  {
+    level: 5,
+    name: 'Level 5: Golden Equilibrium',
+    northSpeed: 240,
+    southSpeed: -210,
+    meterSpeed: 2.0,
+    perfectWindow: 6,
+    goodWindow: 12,
+    targetScore: 300,
+    itemCount: 9,
+    hint: 'Final challenge — master the tightest golden window',
+  },
+];
+
+function createBeltItems(count = BELT_ITEM_COUNT) {
   const items = [];
-  const spacing = BELT_SPAN / BELT_ITEM_COUNT;
-  for (let i = 0; i < BELT_ITEM_COUNT; i++) {
+  const spacing = BELT_SPAN / count;
+  for (let i = 0; i < count; i++) {
     items.push({
       x: -BELT_SPAN / 2 + i * spacing,
       width: BELT_ITEM_WIDTH,
@@ -56,7 +119,10 @@ const FIXED_DT = 1 / TARGET_FPS;
 const state = {
   mode: STATES.BOOT,
   level: 1,
-  levelName: 'Level 1: Timing Tutorial',
+  levelName: LEVELS[0].name,
+  perfectWindow: LEVELS[0].perfectWindow,
+  goodWindow: LEVELS[0].goodWindow,
+  levelHint: LEVELS[0].hint,
   northBelt: 0,
   southBelt: 0,
   meterSpeed: 1.0,
@@ -64,7 +130,7 @@ const state = {
   targetRadius: 110,
   maxRingRadius: 170,
   score: 0,
-  targetScore: 50,
+  targetScore: LEVELS[0].targetScore,
   misses: 0,
   maxMisses: 3,
   feedback: '',
@@ -83,19 +149,46 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-function resetLevelData() {
-  belts.north.speed = belts.north.defaultSpeed;
-  belts.north.items = createBeltItems();
-  belts.south.speed = belts.south.defaultSpeed;
-  belts.south.items = createBeltItems();
+function loadLevel(levelNumber) {
+  const index = clamp(levelNumber - 1, 0, LEVELS.length - 1);
+  const cfg = LEVELS[index];
+
+  state.level = cfg.level;
+  state.levelName = cfg.name;
+  state.perfectWindow = cfg.perfectWindow;
+  state.goodWindow = cfg.goodWindow;
+  state.targetScore = cfg.targetScore;
+  state.levelHint = cfg.hint;
+  state.meterSpeed = cfg.meterSpeed;
+
+  belts.north.speed = cfg.northSpeed;
+  belts.north.defaultSpeed = cfg.northSpeed;
+  belts.north.items = createBeltItems(cfg.itemCount);
+
+  belts.south.speed = cfg.southSpeed;
+  belts.south.defaultSpeed = cfg.southSpeed;
+  belts.south.items = createBeltItems(cfg.itemCount);
+
   state.northBelt = belts.north.speed;
   state.southBelt = belts.south.speed;
-  state.meterSpeed = 1.0;
   state.beatPhase = 0;
   state.score = 0;
   state.misses = 0;
   state.feedback = '';
   state.feedbackTimer = 0;
+}
+
+function resetLevelData() {
+  loadLevel(state.level);
+}
+
+function nextLevel() {
+  if (state.level < LEVELS.length) {
+    loadLevel(state.level + 1);
+  } else {
+    loadLevel(1);
+  }
+  setState(STATES.PLAY);
 }
 
 function setState(nextState) {
@@ -156,10 +249,10 @@ function matchBeatRing() {
   const ringRadius = getBeatRingRadius();
   const diff = Math.abs(ringRadius - state.targetRadius);
 
-  if (diff <= 14) {
+  if (diff <= state.perfectWindow) {
     state.score += 100;
     state.feedback = 'PERFECT!';
-  } else if (diff <= 30) {
+  } else if (diff <= state.goodWindow) {
     state.score += 50;
     state.feedback = 'GOOD';
   } else {
@@ -190,6 +283,13 @@ function handleKeyDown(event) {
   if (state.mode === STATES.BOOT) {
     if ((key === ' ' || key === 'enter') && !event.repeat) {
       restartLevel();
+    }
+    return;
+  }
+
+  if (state.mode === STATES.WIN) {
+    if ((key === ' ' || key === 'enter') && !event.repeat) {
+      nextLevel();
     }
     return;
   }
@@ -240,6 +340,13 @@ function resizeCanvas() {
 }
 
 function update(dt) {
+  if (state.mode === STATES.WIN) {
+    if ((key === ' ' || key === 'enter') && !event.repeat) {
+      nextLevel();
+    }
+    return;
+  }
+
   if (state.mode !== STATES.PLAY) {
     return;
   }
@@ -272,8 +379,8 @@ function drawOverlay(title, subtitle, color, cx, cy) {
 function drawBeatRing(cx, cy) {
   const ringRadius = getBeatRingRadius();
   const diff = Math.abs(ringRadius - state.targetRadius);
-  const inPerfect = diff <= 14;
-  const inGood = diff <= 30;
+  const inPerfect = diff <= state.perfectWindow;
+  const inGood = diff <= state.goodWindow;
 
   // Target golden beat ring
   ctx.beginPath();
@@ -325,7 +432,7 @@ function drawHUD() {
   if (state.mode === STATES.PLAY) {
     ctx.fillStyle = '#ffd700';
     ctx.textAlign = 'center';
-    ctx.fillText('Tutorial: Press SPACE when the ring aligns with the golden circle', window.innerWidth / 2, window.innerHeight - 36);
+    ctx.fillText(state.levelHint, window.innerWidth / 2, window.innerHeight - 36);
     ctx.textAlign = 'left';
   }
 }
@@ -355,7 +462,10 @@ function render() {
   if (state.mode === STATES.BOOT) {
     drawOverlay('COMPASS RHEOSTAT', `${state.levelName} — Press SPACE or R to Start`, '#ffd700', cx, cy);
   } else if (state.mode === STATES.WIN) {
-    drawOverlay('LEVEL 1 COMPLETE', 'Tutorial Passed! Press R to Restart', '#3fb950', cx, cy);
+    const winSubtitle = state.level < LEVELS.length
+      ? `Press SPACE for Level ${state.level + 1}  |  R to Restart`
+      : 'All 5 Levels Complete! Press SPACE for Level 1';
+    drawOverlay(`LEVEL ${state.level} COMPLETE`, winSubtitle, '#3fb950', cx, cy);
   } else if (state.mode === STATES.LOSE) {
     drawOverlay('YOU LOSE', 'Press R to Restart', '#ff6b6b', cx, cy);
   }
