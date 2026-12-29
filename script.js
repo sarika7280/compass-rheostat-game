@@ -16,6 +16,9 @@ const SPEED_STEP = 0.25;
 const BELT_STEP = 10;
 const BELT_LIMIT = 150;
 
+const TARGET_FPS = 60;
+const FIXED_DT = 1 / TARGET_FPS;
+
 const state = {
   mode: STATES.BOOT,
   northBelt: 0,
@@ -30,6 +33,8 @@ const state = {
   maxMisses: 3,
   feedback: '',
   feedbackTimer: 0,
+  fps: TARGET_FPS,
+  frameCount: 0,
   keys: {
     left: false,
     right: false,
@@ -202,15 +207,7 @@ function drawOverlay(title, subtitle, color, cx, cy) {
   ctx.fillText(subtitle, cx, cy + 24);
 }
 
-function render() {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  const cx = width / 2;
-  const cy = height / 2;
-
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, width, height);
-
+function drawBeatRing(cx, cy) {
   // Target golden beat ring
   ctx.beginPath();
   ctx.arc(cx, cy, state.targetRadius, 0, Math.PI * 2);
@@ -225,6 +222,13 @@ function render() {
   ctx.strokeStyle = '#ffd700';
   ctx.lineWidth = 2;
   ctx.stroke();
+}
+
+function drawBelts(cx, cy) {
+  // Belt tracks
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.fillRect(cx - BELT_LIMIT - 40, cy - 156, (BELT_LIMIT + 40) * 2, 4);
+  ctx.fillRect(cx - BELT_LIMIT - 40, cy + 152, (BELT_LIMIT + 40) * 2, 4);
 
   // North belt bar (above center)
   ctx.fillStyle = '#58a6ff';
@@ -233,6 +237,30 @@ function render() {
   // South belt bar (below center)
   ctx.fillStyle = '#ff7b72';
   ctx.fillRect(cx + state.southBelt - 40, cy + 148, 80, 12);
+}
+
+function drawHUD() {
+  ctx.fillStyle = '#d0d7de';
+  ctx.font = '14px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`State: ${state.mode.toUpperCase()}  FPS: ${Math.round(state.fps)}`, 20, 30);
+  ctx.fillText(`Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
+  ctx.fillText(`North Belt: ${state.northBelt} (A/Left)`, 20, 74);
+  ctx.fillText(`South Belt: ${state.southBelt} (D/Right)`, 20, 96);
+  ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
+}
+
+function render() {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const cx = width / 2;
+  const cy = height / 2;
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+
+  drawBeatRing(cx, cy);
+  drawBelts(cx, cy);
 
   // Feedback text
   if (state.feedback && state.mode === STATES.PLAY) {
@@ -242,15 +270,7 @@ function render() {
     ctx.fillText(state.feedback, cx, cy + 8);
   }
 
-  // Minimal HUD
-  ctx.fillStyle = '#d0d7de';
-  ctx.font = '14px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText(`State: ${state.mode.toUpperCase()}`, 20, 30);
-  ctx.fillText(`Speed: ${state.meterSpeed.toFixed(2)}x (W/S)`, 20, 52);
-  ctx.fillText(`North Belt: ${state.northBelt} (A/Left)`, 20, 74);
-  ctx.fillText(`South Belt: ${state.southBelt} (D/Right)`, 20, 96);
-  ctx.fillText(`Score: ${state.score}/${state.targetScore}  Misses: ${state.misses}/${state.maxMisses} (Space on ring, R restart)`, 20, 118);
+  drawHUD();
 
   if (state.mode === STATES.BOOT) {
     drawOverlay('COMPASS RHEOSTAT', 'Press SPACE or R to Start', '#ffd700', cx, cy);
@@ -262,12 +282,25 @@ function render() {
 }
 
 let lastTime = performance.now();
+let accumulator = 0;
+
 function loop(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  const rawDt = Math.max(0, Math.min((now - lastTime) / 1000, 0.1));
   lastTime = now;
 
-  update(dt);
+  if (rawDt > 0) {
+    const instantFps = 1 / rawDt;
+    state.fps = state.fps * 0.9 + instantFps * 0.1;
+  }
+
+  accumulator += rawDt;
+  while (accumulator >= FIXED_DT) {
+    update(FIXED_DT);
+    accumulator -= FIXED_DT;
+  }
+
   render();
+  state.frameCount += 1;
   requestAnimationFrame(loop);
 }
 
